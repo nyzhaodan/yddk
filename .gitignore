@@ -1,0 +1,35 @@
+# Gradle / Android
+.gradle/
+**/build/
+**/local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Signing and offline license secrets
+*.jks
+*.keystore
+keystore.properties
+license-private.key
+license-private.pkcs8
+secrets/
+
+# Downloaded source archives / logs
+third_party/*.zip
+*.log
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Local-only license code generator
+生成解锁码.ps1
+.trae/
+.screenshots/
+
