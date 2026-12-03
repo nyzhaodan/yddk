@@ -37,3 +37,7 @@ Thumbs.db
 # Local license secret (not for repo)
 license.properties
 
+
+# 发布包（例外放行）
+!release/*.apk
+
