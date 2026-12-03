@@ -16,6 +16,20 @@ android {
 
     buildFeatures {
         compose true
+        buildConfig true
+    }
+
+    // 解锁校验用的固定口令只在本地 license.properties 里，不进仓库。
+    def licenseFile = rootProject.file('license.properties')
+    def licenseSecret = ''
+    if (licenseFile.exists()) {
+        def props = new Properties()
+        licenseFile.withInputStream { props.load(it) }
+        licenseSecret = props.getProperty('licenseSecret', '')
+    }
+
+    defaultConfig {
+        buildConfigField 'String', 'LICENSE_SECRET', "\"${licenseSecret}\""
     }
 
     composeOptions {

@@ -33,3 +33,7 @@ Thumbs.db
 .trae/
 .screenshots/
 
+
+# Local license secret (not for repo)
+license.properties
+

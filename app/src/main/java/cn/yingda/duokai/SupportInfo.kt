@@ -18,8 +18,9 @@ object SupportInfo {
     private const val KEY_PRO = "pro"
     private const val KEY_ACTIVATED_AT = "activated_at"
 
-    // 解锁码由设备码与这段固定口令做 HMAC 得出，离线也能校验。
-    private const val LICENSE_SECRET = "YD-DUOKAI-2026-DONATE20-4F7A"
+    // 解锁码由设备码与固定口令做 HMAC 得出，离线也能校验。
+    // 口令来自本地 license.properties（构建时写入 BuildConfig），仓库里没有。
+    private val LICENSE_SECRET: String = BuildConfig.LICENSE_SECRET
 
     const val FREE_MAX_CLONES = 3
     const val FREE_MAX_PER_APP = 2
@@ -52,6 +53,7 @@ object SupportInfo {
 
     /** 由设备码推出的解锁码，格式 YDP-XXXX-XXXX-XXXX。 */
     fun activationCode(context: Context): String {
+        if (LICENSE_SECRET.isBlank()) return ""
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(LICENSE_SECRET.toByteArray(), "HmacSHA256"))
         val raw = mac.doFinal(deviceCode(context).toByteArray())
