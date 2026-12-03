@@ -47,6 +47,7 @@ adb -s <设备序列号> install -r app\build\outputs\apk\debug\app-debug.apk
 
 - 构建时偶发 `Daemon compilation failed: Could not connect to Kotlin compile daemon`，会自动 fallback 重编，看到 `BUILD SUCCESSFUL` 即成功。
 - 目录说明：`app/` 是外壳与界面（Compose），`third_party/NewBlackbox/` 是虚拟化引擎（`Bcore` 模块），改动引擎代码需同步到 `Bcore`。
+- 已打包好的安装包放在仓库的 `release/` 目录，文件名带版本号，例如 `release/yingda-duokai-1.3.0.apk`；每次发版把新包也提交到该目录（`release/*.apk` 已在 `.gitignore` 里单独放行）。
 
 ## 五、目录结构
 
