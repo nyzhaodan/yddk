@@ -402,11 +402,20 @@ private fun HomeTopBar(isWorking: Boolean) {
                     BrandMark()
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text(
-                            text = "英达分身",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = "英达分身",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "v${appVersion().substringBefore(' ')}",
+                                modifier = Modifier.padding(bottom = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Text(
                             text = "门店账号，独立运行",
                             style = MaterialTheme.typography.bodySmall,
