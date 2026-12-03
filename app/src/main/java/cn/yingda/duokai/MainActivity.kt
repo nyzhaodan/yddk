@@ -30,6 +30,25 @@ class MainActivity : ComponentActivity() {
     private val deviceCode = mutableStateOf("")
     private val isPro = mutableStateOf(false)
     private val fontScale = mutableStateOf(1.0f)
+    private val batteryUnrestricted = mutableStateOf(false)
+    private val notificationsEnabled = mutableStateOf(false)
+    private val permissionWizardVisible = mutableStateOf(false)
+    private val permissionWizardStep = mutableStateOf(0)
+    private val updateChecking = mutableStateOf(false)
+    private val updateCheckedOnce = mutableStateOf(false)
+    private val updateDialogVisible = mutableStateOf(false)
+    private val updateDownloading = mutableStateOf(false)
+    private val updateProgress = mutableStateOf(0)
+    private val updateInfo = mutableStateOf<UpdateManager.UpdateInfo?>(null)
+
+    private fun setWizardVisible(visible: Boolean, step: Int = permissionWizardStep.value) {
+        permissionWizardVisible.value = visible
+        permissionWizardStep.value = step
+        getSharedPreferences("settings", MODE_PRIVATE).edit()
+            .putBoolean("wizardActive", visible)
+            .putInt("wizardStep", step)
+            .apply()
+    }
     private var uiShown = false
     private var iconTargetCloneId: String? = null
     private val iconPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -56,9 +75,77 @@ class MainActivity : ComponentActivity() {
         store = CloneStore(this)
         clones.value = store.list()
         refreshSupportInfo()
+        refreshPermissionState()
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        // 电池优化没关就每次启动都弹一次引导，不想看的人点「以后再说」即可
+        // 步骤存下来，这样中途去系统设置再回来还停在原来那一步
+        val savedStep = prefs.getInt("wizardStep", 0)
+        if (!batteryUnrestricted.value) {
+            setWizardVisible(true, if (prefs.getBoolean("wizardActive", false)) savedStep else 0)
+        }
         if (!handleDesktopLaunch(intent)) {
             showManagementUi()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPermissionState()
+    }
+
+    /** 启动后自动查一次新版本，有新版就直接弹下载提示。 */
+    private fun checkUpdate(userTriggered: Boolean) {
+        if (updateChecking.value || updateDownloading.value) return
+        updateChecking.value = true
+        worker.execute {
+            val info = runCatching { UpdateManager.check(this) }.getOrNull()
+            runOnUiThread {
+                updateChecking.value = false
+                updateCheckedOnce.value = true
+                updateInfo.value = info
+                when {
+                    info != null -> updateDialogVisible.value = true
+                    userTriggered -> operationMessage.value = "已经是最新版本 v${UpdateManager.currentVersionName(this)}"
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun downloadUpdate() {
+        val info = updateInfo.value ?: return
+        if (updateDownloading.value) return
+        updateDownloading.value = true
+        updateProgress.value = 0
+        worker.execute {
+            try {
+                val apk = UpdateManager.download(this, info) { percent ->
+                    runOnUiThread { updateProgress.value = percent }
+                }
+                runOnUiThread {
+                    updateDownloading.value = false
+                    updateDialogVisible.value = false
+                    val started = UpdateManager.install(this, apk)
+                    if (!started) {
+                        operationMessage.value =
+                            "请在弹出来的页面里允许「安装未知应用」，再点一次检查更新重新下载"
+                    }
+                }
+            } catch (error: Throwable) {
+                runOnUiThread {
+                    updateDownloading.value = false
+                    operationMessage.value = "下载失败：${safeMessage(error)}"
+                }
+            }
+        }
+    }
+
+    private fun refreshPermissionState() {
+        val power = getSystemService(PowerManager::class.java)
+        batteryUnrestricted.value =
+            power?.isIgnoringBatteryOptimizations(packageName) == true
+        notificationsEnabled.value =
+            androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
     }
 
     private fun refreshSupportInfo() {
@@ -88,6 +175,7 @@ class MainActivity : ComponentActivity() {
         uiShown = true
         isWorking.value = false
         loadInstalledApps()
+        if (!updateCheckedOnce.value) checkUpdate(userTriggered = false)
         setContent {
             YingdaApp(
                 clones = clones.value,
@@ -100,6 +188,28 @@ class MainActivity : ComponentActivity() {
                 isPro = isPro.value,
                 fontScale = fontScale.value,
                 onFontScaleChange = ::updateFontScale,
+                batteryUnrestricted = batteryUnrestricted.value,
+                notificationsEnabled = notificationsEnabled.value,
+                permissionWizardVisible = permissionWizardVisible.value,
+                permissionWizardStep = permissionWizardStep.value,
+                onPermissionWizardVisibleChange = { visible ->
+                    setWizardVisible(visible, if (visible) 0 else permissionWizardStep.value)
+                },
+                onPermissionWizardStepChange = { setWizardVisible(true, it) },
+                updateChecking = updateChecking.value,
+                updateCheckedOnce = updateCheckedOnce.value,
+                updateVersionName = updateInfo.value?.versionName,
+                updateDialogVisible = updateDialogVisible.value,
+                updateNotes = updateInfo.value?.notes.orEmpty(),
+                updateDownloading = updateDownloading.value,
+                updateProgress = updateProgress.value,
+                onCheckUpdate = { checkUpdate(userTriggered = true) },
+                onDownloadUpdate = ::downloadUpdate,
+                onDismissUpdateDialog = { updateDialogVisible.value = false },
+                onOpenAppSettings = ::openAppSettings,
+                onRequestBatteryExemption = ::requestBatteryExemption,
+                onOpenNotificationSettings = ::openNotificationSettings,
+                onOpenAutostartSettings = ::openAutostartSettings,
                 onMessageShown = { operationMessage.value = null },
                 onRefreshApps = { loadInstalledApps(notify = true) },
                 onCreateClone = ::createClone,
@@ -200,10 +310,17 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     clones.value = store.list()
                     isWorking.value = false
-                    operationMessage.value = if (CloneShortcutManager.requestPin(this, clone)) {
-                        "分身创建成功，请在系统弹窗中确认“添加到桌面”"
-                    } else {
-                        "分身已创建；当前桌面不支持固定快捷方式，请在系统设置中允许创建桌面快捷方式"
+                    val shortcut = CloneShortcutManager.addToHome(this, clone)
+                    operationMessage.value = when (shortcut) {
+                        CloneShortcutManager.Result.DIALOG ->
+                            "分身创建成功，请在系统弹窗中确认“添加到桌面”"
+                        CloneShortcutManager.Result.INSTALLED ->
+                            "分身创建成功，已向桌面发送添加入口"
+                        CloneShortcutManager.Result.FAILED ->
+                            "分身创建成功，但桌面入口没加上"
+                    }
+                    if (shortcut == CloneShortcutManager.Result.FAILED) {
+                        showShortcutGuideDialog()
                     }
                 }
             } catch (error: Throwable) {
@@ -219,10 +336,40 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pinClone(clone: CloneItem) {
-        operationMessage.value = if (CloneShortcutManager.requestPin(this, clone)) {
-            "请在系统弹窗中确认“添加到桌面”"
-        } else {
-            "当前桌面不支持固定快捷方式，请检查系统的桌面快捷方式权限"
+        when (CloneShortcutManager.addToHome(this, clone)) {
+            CloneShortcutManager.Result.DIALOG ->
+                operationMessage.value = "请在系统弹窗中确认“添加到桌面”"
+            CloneShortcutManager.Result.INSTALLED ->
+                operationMessage.value = "已向桌面发送添加请求；若桌面没出现，说明「桌面快捷方式」权限没允许，请到 设置-应用管理-英达分身-权限 里打开"
+            CloneShortcutManager.Result.FAILED -> {
+                operationMessage.value = "桌面入口没加上"
+                showShortcutGuideDialog()
+            }
+        }
+    }
+
+    private fun showShortcutGuideDialog() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("桌面入口没加上")
+            .setMessage(
+                "手机系统或桌面限制了「创建桌面快捷方式」。\n\n" +
+                    "小米 / 红米 / POCO：设置 → 应用设置 → 应用管理 → 英达分身 → 权限管理 → 桌面快捷方式，选「允许」；\n" +
+                    "其他机型：设置 → 应用 → 英达分身 → 权限，找到桌面快捷方式相关开关打开。\n\n" +
+                    "开完权限后，回到应用点卡片上的「桌面入口」再试一次。"
+            )
+            .setPositiveButton("去应用设置") { _, _ -> openAppSettings() }
+            .setNegativeButton("知道了", null)
+            .show()
+    }
+
+    private fun openAppSettings() {
+        runCatching {
+            startActivity(
+                Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:$packageName"),
+                ),
+            )
         }
     }
 
@@ -258,10 +405,10 @@ class MainActivity : ComponentActivity() {
         CloneShortcutManager.disable(this, clone.shortcutId, "入口已更新，请使用新的桌面快捷方式")
         store.update(updated)
         clones.value = store.list()
-        operationMessage.value = if (CloneShortcutManager.requestPin(this, updated)) {
-            "名称和图标已保存，请确认添加新的桌面入口"
-        } else {
-            "名称和图标已保存；当前桌面不允许创建快捷方式"
+        operationMessage.value = when (CloneShortcutManager.addToHome(this, updated)) {
+            CloneShortcutManager.Result.DIALOG -> "名称和图标已保存，请确认添加新的桌面入口"
+            CloneShortcutManager.Result.INSTALLED -> "名称和图标已保存，已尝试更新桌面入口"
+            CloneShortcutManager.Result.FAILED -> "名称和图标已保存；桌面入口没加上"
         }
     }
 
@@ -290,6 +437,7 @@ class MainActivity : ComponentActivity() {
                 BlackBoxCore.get().deleteUser(clone.engineUserId)
                 store.remove(clone.id)
                 CloneShortcutManager.disable(this, clone.shortcutId)
+                CloneShortcutManager.removeLegacyShortcut(this, clone)
                 CloneIconImporter.delete(this, clone.id)
                 runOnUiThread {
                     clones.value = store.list()
@@ -334,27 +482,93 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openPermissionGuide() {
+        requestBatteryExemption()
+    }
+
+    /** 申请「不受电池优化限制」，没有系统弹窗时退回应用信息页。 */
+    private fun requestBatteryExemption() {
         val power = getSystemService(PowerManager::class.java)
-        if (power != null && !power.isIgnoringBatteryOptimizations(packageName)) {
-            val request = Intent(
-                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:$packageName"),
-            )
-            val opened = runCatching { startActivity(request) }.isSuccess
-            if (opened) {
-                operationMessage.value = "请在弹窗中选择“允许”，再到“应用信息”把耗电管理设为“允许后台活动”"
+        if (power != null && power.isIgnoringBatteryOptimizations(packageName)) {
+            operationMessage.value = "电池优化已经是「不受限制」，不用再设"
+            return
+        }
+        val request = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:$packageName"),
+        )
+        val opened = tryOpen(request)
+        if (opened) {
+            operationMessage.value = "在弹窗里点「允许」，电池优化就关掉了"
+            return
+        }
+        openAppSettings()
+        operationMessage.value = "在这页把「耗电管理 / 电池优化」改成不受限制"
+    }
+
+    /** 只有系统真的能接收这个页面时才跳转，跳不动就返回 false，避免「点了没反应」。 */
+    private fun tryOpen(intent: Intent): Boolean {
+        val canOpen = runCatching {
+            intent.resolveActivity(packageManager) != null
+        }.getOrDefault(false)
+        if (!canOpen) return false
+        return runCatching { startActivity(intent) }.isSuccess
+    }
+
+    private fun openNotificationSettings() {
+        val direct = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            putExtra("android.provider.extra.APP_UID", applicationInfo.uid)
+        }
+        if (tryOpen(direct)) {
+            operationMessage.value = "把「允许通知」打开"
+            return
+        }
+        // 华为等机型不认这个页面，退回应用信息页，通知开关就在那一页
+        openAppSettings()
+        operationMessage.value = "在这页找到「通知」并允许；没有的话到手机管家里给英达分身开通知"
+    }
+
+
+    /** 自启动各家入口都不一样，先按品牌猜，猜不到就回退到应用信息页。 */
+    private fun openAutostartSettings() {
+        val candidates = listOf(
+            // 小米 / 红米
+            Intent().setComponent(
+                android.content.ComponentName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.autostart.AutoStartManagementActivity",
+                ),
+            ),
+            // 华为 / 荣耀
+            Intent().setComponent(
+                android.content.ComponentName(
+                    "com.huawei.systemmanager",
+                    "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+                ),
+            ),
+            // OPPO / 一加
+            Intent().setComponent(
+                android.content.ComponentName(
+                    "com.coloros.safecenter",
+                    "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+                ),
+            ),
+            // vivo
+            Intent().setComponent(
+                android.content.ComponentName(
+                    "com.vivo.permissionmanager",
+                    "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+                ),
+            ),
+        )
+        for (intent in candidates) {
+            if (tryOpen(intent)) {
+                operationMessage.value = "在列表里找到「英达分身」，把自启动 / 关联启动打开"
                 return
             }
         }
-        runCatching {
-            startActivity(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:$packageName"),
-                ),
-            )
-        }
-        operationMessage.value = "请在应用信息页开启“自启动”，并将耗电管理设为“不允许电池优化”"
+        openAppSettings()
+        operationMessage.value = "这台手机的自启动入口没找到，请在应用信息或手机管家里手动允许自启动"
     }
 
     private fun openClone(clone: CloneItem) {

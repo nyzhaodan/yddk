@@ -195,6 +195,16 @@ fun YingdaApp(
     isPro: Boolean,
     fontScale: Float,
     onFontScaleChange: (Float) -> Unit,
+    batteryUnrestricted: Boolean,
+    notificationsEnabled: Boolean,
+    permissionWizardVisible: Boolean,
+    permissionWizardStep: Int,
+    onPermissionWizardVisibleChange: (Boolean) -> Unit,
+    onPermissionWizardStepChange: (Int) -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onRequestBatteryExemption: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onOpenAutostartSettings: () -> Unit,
     onMessageShown: () -> Unit,
     onRefreshApps: () -> Unit,
     onCreateClone: (InstalledAppItem) -> Unit,
@@ -212,6 +222,16 @@ fun YingdaApp(
     onOpenPermissionGuide: () -> Unit,
     onActivate: (String) -> Boolean,
     onDeviceCodeCopied: () -> Unit,
+    updateChecking: Boolean = false,
+    updateCheckedOnce: Boolean = false,
+    updateVersionName: String? = null,
+    updateDialogVisible: Boolean = false,
+    updateNotes: String = "",
+    updateDownloading: Boolean = false,
+    updateProgress: Int = 0,
+    onCheckUpdate: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
+    onDismissUpdateDialog: () -> Unit = {},
 ) {
     val colors = if (androidx.compose.foundation.isSystemInDarkTheme()) DarkColors else LightColors
     val baseDensity = LocalDensity.current
@@ -231,7 +251,6 @@ fun YingdaApp(
             mutableStateOf<PendingDestructiveAction?>(null)
         }
         val snackbarHostState = remember { SnackbarHostState() }
-
         LaunchedEffect(operationMessage) {
             val message = operationMessage ?: return@LaunchedEffect
             snackbarHostState.showSnackbar(message)
@@ -261,8 +280,10 @@ fun YingdaApp(
                     clones = clones,
                     globalAutoRestore = globalAutoRestore,
                     isPro = isPro,
+                    batteryUnrestricted = batteryUnrestricted,
                     isWorking = isWorking,
                     onAddClone = { if (!isWorking) showAddSheet = true },
+                    onOpenPermissionGuide = { onPermissionWizardVisibleChange(true) },
                     onOpenClone = onOpenClone,
                     onStopClone = onStopClone,
                     onPinShortcut = onPinShortcut,
@@ -288,11 +309,22 @@ fun YingdaApp(
                     cloneCount = clones.size,
                     fontScale = fontScale,
                     isWorking = isWorking,
+                    batteryUnrestricted = batteryUnrestricted,
+                    notificationsEnabled = notificationsEnabled,
                     onFontScaleChange = onFontScaleChange,
                     onGlobalAutoRestoreChange = onGlobalAutoRestoreChange,
-                    onOpenPermissionGuide = onOpenPermissionGuide,
+                    onOpenPermissionGuide = { onPermissionWizardVisibleChange(true) },
+                    onRequestBatteryExemption = onRequestBatteryExemption,
+                    onOpenNotificationSettings = onOpenNotificationSettings,
+                    onOpenAutostartSettings = onOpenAutostartSettings,
+                    onOpenAppSettings = onOpenAppSettings,
                     onRestartAll = { showRestartConfirmation = true },
                     onOpenSupport = { selectedTab = 2 },
+                    updateChecking = updateChecking,
+                    updateCheckedOnce = updateCheckedOnce,
+                    updateVersionName = updateVersionName,
+                    updateDownloading = updateDownloading,
+                    onCheckUpdate = onCheckUpdate,
                     modifier = Modifier.padding(innerPadding),
                 )
 
@@ -306,6 +338,31 @@ fun YingdaApp(
                     modifier = Modifier.padding(innerPadding),
                 )
             }
+        }
+
+        if (permissionWizardVisible) {
+            PermissionWizardDialog(
+                batteryUnrestricted = batteryUnrestricted,
+                notificationsEnabled = notificationsEnabled,
+                step = permissionWizardStep,
+                onStepChange = onPermissionWizardStepChange,
+                onDismiss = { onPermissionWizardVisibleChange(false) },
+                onRequestBatteryExemption = onRequestBatteryExemption,
+                onOpenNotificationSettings = onOpenNotificationSettings,
+                onOpenAutostartSettings = onOpenAutostartSettings,
+                onOpenAppSettings = onOpenAppSettings,
+            )
+        }
+
+        if (updateDialogVisible && updateVersionName != null) {
+            UpdateDialog(
+                versionName = updateVersionName,
+                notes = updateNotes,
+                downloading = updateDownloading,
+                progress = updateProgress,
+                onDownload = onDownloadUpdate,
+                onDismiss = onDismissUpdateDialog,
+            )
         }
 
         if (showAddSheet) {
@@ -546,6 +603,7 @@ private fun CloneHome(
     clones: List<CloneItem>,
     globalAutoRestore: Boolean,
     isPro: Boolean,
+    batteryUnrestricted: Boolean,
     isWorking: Boolean,
     onAddClone: () -> Unit,
     onOpenClone: (CloneItem) -> Unit,
@@ -555,6 +613,7 @@ private fun CloneHome(
     onToggleClone: (CloneItem, Boolean) -> Unit,
     onClearClone: (CloneItem) -> Unit,
     onDeleteClone: (CloneItem) -> Unit,
+    onOpenPermissionGuide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -562,6 +621,11 @@ private fun CloneHome(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (!batteryUnrestricted) {
+            item {
+                PermissionWarningBanner(onOpenPermissionGuide)
+            }
+        }
         if (!isPro) {
             item {
                 FreeLimitBanner(appCount = clones.size)
@@ -665,6 +729,44 @@ private fun GlobalRestoreStatus(enabled: Boolean) {
                 color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PermissionWarningBanner(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "后台权限没开，分身可能被系统杀掉",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "去开启",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onErrorContainer,
             )
         }
     }
@@ -1362,11 +1464,22 @@ private fun SettingsScreen(
     cloneCount: Int,
     fontScale: Float,
     isWorking: Boolean,
+    batteryUnrestricted: Boolean,
+    notificationsEnabled: Boolean,
     onFontScaleChange: (Float) -> Unit,
     onGlobalAutoRestoreChange: (Boolean) -> Unit,
     onOpenPermissionGuide: () -> Unit,
+    onRequestBatteryExemption: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onOpenAutostartSettings: () -> Unit,
+    onOpenAppSettings: () -> Unit,
     onRestartAll: () -> Unit,
     onOpenSupport: () -> Unit,
+    updateChecking: Boolean,
+    updateCheckedOnce: Boolean,
+    updateVersionName: String?,
+    updateDownloading: Boolean,
+    onCheckUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -1385,6 +1498,74 @@ private fun SettingsScreen(
             }
         }
 
+        item { SettingsSectionTitle("权限检查") }
+        item {
+            SettingsCard {
+                PermissionRow(
+                    title = "电池优化",
+                    subtitle = if (batteryUnrestricted) {
+                        "已设为不受限制，后台不容易被系统关掉"
+                    } else {
+                        "未设置，分身可能被系统清掉，必须开"
+                    },
+                    statusOk = batteryUnrestricted,
+                    onClick = onRequestBatteryExemption,
+                )
+                SettingsDivider()
+                PermissionRow(
+                    title = "通知权限",
+                    subtitle = if (notificationsEnabled) {
+                        "已开启，分身里的微信等应用才能推消息"
+                    } else {
+                        "未开启，分身里的应用收不到消息提醒"
+                    },
+                    statusOk = notificationsEnabled,
+                    onClick = onOpenNotificationSettings,
+                )
+                SettingsDivider()
+                PermissionRow(
+                    title = "自启动",
+                    subtitle = "部分手机需要手动允许，建议开启",
+                    statusOk = null,
+                    onClick = onOpenAutostartSettings,
+                )
+                SettingsDivider()
+                PermissionRow(
+                    title = "桌面快捷方式",
+                    subtitle = "要往桌面加分身入口，必须允许这一项",
+                    statusOk = null,
+                    onClick = onOpenAppSettings,
+                )
+                SettingsDivider()
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "按步骤一次设置完",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = "不知道怎么开就点这里，跟着提示一步步点",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Button(
+                        onClick = onOpenPermissionGuide,
+                        enabled = !isWorking,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                    ) {
+                        Text("开始")
+                    }
+                }
+            }
+        }
+
         item { SettingsSectionTitle("运行保障") }
         item {
             SettingsCard {
@@ -1392,13 +1573,6 @@ private fun SettingsScreen(
                     checked = globalAutoRestore,
                     enabled = !isWorking,
                     onCheckedChange = onGlobalAutoRestoreChange,
-                )
-                SettingsDivider()
-                SettingsActionRow(
-                    icon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
-                    title = "后台运行权限",
-                    subtitle = "查看自启动、通知与电池优化设置指引",
-                    onClick = onOpenPermissionGuide,
                 )
                 SettingsDivider()
                 SettingsActionRow(
@@ -1454,6 +1628,18 @@ private fun SettingsScreen(
                     onClick = onOpenSupport,
                 )
                 SettingsDivider()
+                SettingsActionRow(
+                    icon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                    title = "检查更新",
+                    subtitle = when {
+                        updateChecking -> "正在检查最新版本…"
+                        updateVersionName != null -> "发现新版本 v$updateVersionName，点这里下载安装"
+                        updateCheckedOnce -> "当前已是最新版本 v${appVersion()}"
+                        else -> "当前版本 v${appVersion()}，点一下检查有没有新版"
+                    },
+                    enabled = !isWorking && !updateChecking && !updateDownloading,
+                    onClick = onCheckUpdate,
+                )
                 SettingsDivider()
                 Row(
                     modifier = Modifier.padding(18.dp),
@@ -1623,6 +1809,208 @@ private fun FontScaleRow(
             }
         }
     }
+}
+
+@Composable
+private fun UpdateDialog(
+    versionName: String,
+    notes: String,
+    downloading: Boolean,
+    progress: Int,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!downloading) onDismiss() },
+        icon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+        title = { Text("发现新版本 v$versionName") },
+        text = {
+            Column {
+                Text(
+                    text = notes.ifBlank { "本次更新优化了分身启动与桌面入口的稳定性。" },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (downloading) {
+                    Spacer(Modifier.height(14.dp))
+                    LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "正在下载… $progress%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDownload, enabled = !downloading) {
+                Text(if (downloading) "下载中…" else "下载并安装")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !downloading) { Text("稍后") }
+        },
+    )
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
+    subtitle: String,
+    statusOk: Boolean?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(8.dp))
+                val statusText = when (statusOk) {
+                    true -> "已设置"
+                    false -> "未设置"
+                    null -> "需手动"
+                }
+                val statusColor = when (statusOk) {
+                    true -> MaterialTheme.colorScheme.primaryContainer
+                    false -> MaterialTheme.colorScheme.errorContainer
+                    null -> MaterialTheme.colorScheme.surfaceVariant
+                }
+                val statusTextColor = when (statusOk) {
+                    true -> MaterialTheme.colorScheme.onPrimaryContainer
+                    false -> MaterialTheme.colorScheme.onErrorContainer
+                    null -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                Surface(shape = RoundedCornerShape(6.dp), color = statusColor) {
+                    Text(
+                        text = statusText,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusTextColor,
+                    )
+                }
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun PermissionWizardDialog(
+    batteryUnrestricted: Boolean,
+    notificationsEnabled: Boolean,
+    step: Int,
+    onStepChange: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    onRequestBatteryExemption: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onOpenAutostartSettings: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+) {
+    val total = 4
+    val title = when (step) {
+        0 -> "1/4 电池优化"
+        1 -> "2/4 通知权限"
+        2 -> "3/4 自启动"
+        else -> "4/4 桌面快捷方式"
+    }
+    val body = when (step) {
+        0 -> "点下面的按钮，系统会弹一个“是否允许后台运行”的对话框，选「允许」。\n\n" +
+            "如果没弹窗，就到应用信息里把「耗电管理 / 电池优化」改成「不受限制」。\n\n" +
+            "这一步不做，分身很容易被系统杀掉，微信收不到消息。"
+        1 -> "点下面的按钮进入通知设置，把「允许通知」打开，顺便把「消息通知」里的开关全开。\n\n" +
+            "不开的话，分身里微信、携程的消息不会提醒。"
+        2 -> "点下面的按钮，会跳到手机的「自启动管理」。\n\n" +
+            "小米 / 红米：设置 → 应用设置 → 应用管理 → 英达分身 → 自启动，打开；\n" +
+            "华为 / 荣耀：手机管家 → 应用启动管理 → 英达分身，改为手动管理并全开；\n" +
+            "OPPO / vivo：手机管家 → 权限隐私 → 自启动管理，允许英达分身。"
+        else -> "点下面的按钮进入应用信息页，找到「权限」里的「桌面快捷方式」，选「允许」。\n\n" +
+            "不开这一项，卡片上的「桌面入口」点了也不会有反应。"
+    }
+    val actionLabel = when (step) {
+        0 -> "打开电池设置"
+        1 -> "打开通知设置"
+        2 -> "打开自启动设置"
+        else -> "打开应用设置"
+    }
+    val done = when (step) {
+        0 -> batteryUnrestricted
+        1 -> notificationsEnabled
+        else -> null
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+        title = { Text(title) },
+        text = {
+            Column {
+                Text(
+                    text = body,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (done != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = if (done) "当前状态：已设置 ✓" else "当前状态：未设置",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (done) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when (step) {
+                        0 -> onRequestBatteryExemption()
+                        1 -> onOpenNotificationSettings()
+                        2 -> onOpenAutostartSettings()
+                        else -> onOpenAppSettings()
+                    }
+                    if (step < total - 1) onStepChange(step + 1) else onDismiss()
+                },
+            ) {
+                Text(actionLabel)
+            }
+        },
+        dismissButton = {
+            Row {
+                if (step > 0) {
+                    TextButton(onClick = { onStepChange(step - 1) }) { Text("上一步") }
+                }
+                TextButton(onClick = onDismiss) { Text("以后再说") }
+            }
+        },
+    )
 }
 
 @Composable
