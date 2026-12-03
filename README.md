@@ -65,7 +65,7 @@
 
 ## 五、自动更新
 
-应用启动后会静默请求 `https://cnb.cool/huoxingciwei/yddk/-/raw/main/update/version.json`，把里面的 `versionCode` 和本机安装包的 `versionCode` 比：
+应用启动后会静默请求 `https://cnb.cool/huoxingciwei/yddk/-/git/raw/main/update/version.json`，把里面的 `versionCode` 和本机安装包的 `versionCode` 比：
 
 - 服务端更大 → 弹出「发现新版本 vX.Y.Z」，显示 `notes` 里的更新内容，点「下载并安装」后应用把 APK 下到缓存目录（有进度条），下完直接调系统安装器。
 - 服务端相同或更小 → 不打扰；在「设置 → 关于 → 检查更新」里手动点会提示「已经是最新版本」。
@@ -77,7 +77,7 @@
 {
   "versionCode": 6,
   "versionName": "1.3.2",
-  "apkUrl": "https://cnb.cool/huoxingciwei/yddk/-/raw/main/release/yingda-duokai-1.3.2.apk",
+  "apkUrl": "https://cnb.cool/huoxingciwei/yddk/-/git/raw/main/release/yingda-duokai-1.3.2.apk",
   "sizeBytes": 19726962,
   "notes": "更新说明，用 \n 换行"
 }

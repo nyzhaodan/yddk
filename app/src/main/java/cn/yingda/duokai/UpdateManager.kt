@@ -17,7 +17,7 @@ import java.net.URL
  */
 object UpdateManager {
     /** 仓库里的版本清单，发版时同步改这里。 */
-    const val MANIFEST_URL = "https://cnb.cool/huoxingciwei/yddk/-/raw/main/update/version.json"
+    const val MANIFEST_URL = "https://cnb.cool/huoxingciwei/yddk/-/git/raw/main/update/version.json"
 
     data class UpdateInfo(
         val versionCode: Int,
