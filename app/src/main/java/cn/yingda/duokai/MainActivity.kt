@@ -98,14 +98,19 @@ class MainActivity : ComponentActivity() {
         if (updateChecking.value || updateDownloading.value) return
         updateChecking.value = true
         worker.execute {
-            val info = runCatching { UpdateManager.check(this) }.getOrNull()
+            val result = runCatching { UpdateManager.check(this) }
             runOnUiThread {
                 updateChecking.value = false
                 updateCheckedOnce.value = true
+                val info = result.getOrNull()
                 updateInfo.value = info
+                val error = result.exceptionOrNull()
                 when {
                     info != null -> updateDialogVisible.value = true
-                    userTriggered -> operationMessage.value = "已经是最新版本 v${UpdateManager.currentVersionName(this)}"
+                    userTriggered && error != null ->
+                        operationMessage.value = "检查更新失败：${safeMessage(error)}"
+                    userTriggered ->
+                        operationMessage.value = "已经是最新版本 v${UpdateManager.currentVersionName(this)}"
                     else -> Unit
                 }
             }

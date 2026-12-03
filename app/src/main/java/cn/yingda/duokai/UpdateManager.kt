@@ -39,10 +39,10 @@ object UpdateManager {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
     }.getOrDefault("")
 
-    /** 拉取版本清单，返回比本地新的那一版；网络或解析失败返回 null。 */
+    /** 拉取版本清单，返回比本地新的那一版；已是最新返回 null，网络或解析失败会抛异常。 */
     fun check(context: Context): UpdateInfo? {
-        val body = runCatching { httpGet(MANIFEST_URL) }.getOrNull() ?: return null
-        val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val body = httpGet(MANIFEST_URL)
+        val json = JSONObject(body)
         val info = UpdateInfo(
             versionCode = json.optInt("versionCode", 0),
             versionName = json.optString("versionName", ""),
