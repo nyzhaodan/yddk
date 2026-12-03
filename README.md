@@ -5,8 +5,8 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 最新版本 | 1.3.2（versionCode 6） |
-| 安装包 | `release/yingda-duokai-1.3.2.apk` |
+| 最新版本 | 1.3.3（versionCode 7） |
+| 安装包 | `release/yingda-duokai-1.3.3.apk` |
 | 自动更新清单 | `update/version.json` |
 | 应用内更新 | 启动自动检查，有新版可直接在应用里下载安装 |
 
@@ -75,10 +75,10 @@
 
 ```json
 {
-  "versionCode": 6,
-  "versionName": "1.3.2",
-  "apkUrl": "https://cnb.cool/huoxingciwei/yddk/-/git/raw/main/release/yingda-duokai-1.3.2.apk",
-  "sizeBytes": 19726962,
+  "versionCode": 7,
+  "versionName": "1.3.3",
+  "apkUrl": "https://cnb.cool/huoxingciwei/yddk/-/git/raw/main/release/yingda-duokai-1.3.3.apk",
+  "sizeBytes": 19727058,
   "notes": "更新说明，用 \n 换行"
 }
 ```
@@ -116,6 +116,12 @@ update/version.json        自动更新清单
 ```
 
 ## 八、版本更新记录
+
+### 1.3.3（versionCode 7）
+
+- 自动更新收尾：下载完如果被系统拦下要求授权，从设置页返回后自动接着装机，不用重新下载一遍。
+- 装包顺序调整：先直接拉系统安装器，拉不起来才跳「安装未知应用」授权页，避免明明已经授权还被带去设置。
+- 提示文案改成「把允许安装应用打开，返回后会自动继续安装」。
 
 ### 1.3.2（versionCode 6）
 

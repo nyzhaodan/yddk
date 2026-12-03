@@ -41,6 +41,9 @@ class MainActivity : ComponentActivity() {
     private val updateProgress = mutableStateOf(0)
     private val updateInfo = mutableStateOf<UpdateManager.UpdateInfo?>(null)
 
+    /** 下载完但还没交给安装器的包，从系统页面回来后自动接着装。 */
+    private var pendingApk: java.io.File? = null
+
     private fun setWizardVisible(visible: Boolean, step: Int = permissionWizardStep.value) {
         permissionWizardVisible.value = visible
         permissionWizardStep.value = step
@@ -91,6 +94,18 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshPermissionState()
+        retryPendingInstall()
+    }
+
+    /** 装包前跳了系统页面，用户回来就自动再装一次，不用重新下载。 */
+    private fun retryPendingInstall() {
+        val apk = pendingApk ?: return
+        if (!apk.exists()) {
+            pendingApk = null
+            return
+        }
+        val started = UpdateManager.install(this, apk)
+        if (started) pendingApk = null
     }
 
     /** 启动后自动查一次新版本，有新版就直接弹下载提示。 */
@@ -131,9 +146,12 @@ class MainActivity : ComponentActivity() {
                     updateDownloading.value = false
                     updateDialogVisible.value = false
                     val started = UpdateManager.install(this, apk)
-                    if (!started) {
+                    if (started) {
+                        pendingApk = null
+                    } else {
+                        pendingApk = apk
                         operationMessage.value =
-                            "请在弹出来的页面里允许「安装未知应用」，再点一次检查更新重新下载"
+                            "把「允许安装应用」打开，返回后会自动继续安装"
                     }
                 }
             } catch (error: Throwable) {
