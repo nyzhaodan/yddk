@@ -9,6 +9,10 @@
 | 安装包 | `release/yingda-duokai-1.3.3.apk` |
 | 自动更新清单 | `update/version.json` |
 | 应用内更新 | 启动自动检查，有新版可直接在应用里下载安装 |
+| CNB 仓库（主） | https://cnb.cool/huoxingciwei/yddk |
+| GitHub 仓库（镜像） | https://github.com/nyzhaodan/ydkk |
+
+两个仓库代码与标签保持一致。应用内的自动更新只读 CNB 的 `update/version.json`，GitHub 作为代码备份与发行页镜像使用（`raw.githubusercontent.com` 在国内多数网络不可达，不能当更新源）。
 
 ## 一、这是什么
 
@@ -179,10 +183,11 @@ update/version.json        自动更新清单
 
 ```powershell
 git tag -a v1.4.0 -m "英达分身 1.4.0：一句话说明"
-git push origin v1.4.0
+git push origin v1.4.0     # CNB
+git push github v1.4.0     # GitHub 镜像
 ```
 
-推送标签后，到仓库的 Release 页点右上角「创建 Release」：
+推送标签后，到仓库的 Release 页点右上角「创建 Release」（CNB 和 GitHub 各建一次，说明文字相同）：
 
 - 选择 Tag：选刚推的 `v1.4.0`；
 - Release 标题：`英达分身 1.4.0`；
